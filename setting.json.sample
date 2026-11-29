@@ -18,6 +18,13 @@
     "TIMEOUT": 60
   },
   "TAG_COLLECTION_DIR": "",
+  "DAILY_ACTIVITY": {
+    "MARKDOWN_PATH": "",
+    "CHIE_RADIO_SOURCE_ID": 1,
+    "GAMES_SOURCE_ID": 2,
+    "VOICE_DIARY_SOURCE_ID": 7,
+    "NOTES_SOURCE_ID": 12
+  },
   "LLM_MODEL": "",
   "CONTENTS": {
     "podcasts": [

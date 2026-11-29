@@ -324,7 +324,7 @@ function summarizePayload(string $model, string $system, string $user, array $sc
   return $payload;
 }
 
-function summarizeRequest(string $endpoint, array $payload): string
+function summarizeRequest(string $endpoint, array $payload, bool $allowLengthFinish = false): string
 {
   $curl = curl_init($endpoint);
   if ($curl === false) {
@@ -354,7 +354,8 @@ function summarizeRequest(string $endpoint, array $payload): string
       throw new RuntimeException('LM Studio HTTP response is not valid JSON: ' . $error->getMessage(), 0, $error);
     }
     $choice = $response['choices'][0] ?? null;
-    if (!is_array($choice) || ($choice['finish_reason'] ?? null) !== 'stop'
+    $finishReason = $choice['finish_reason'] ?? null;
+    if (!is_array($choice) || ($finishReason !== 'stop' && !($allowLengthFinish && $finishReason === 'length'))
       || !is_string($choice['message']['content'] ?? null)) {
       throw new RuntimeException('LM Studio returned an incomplete or invalid completion');
     }

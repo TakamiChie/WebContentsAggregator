@@ -1,4 +1,4 @@
-description: Collect web contents, then download transcripts and blog text before summarizing.
+description: Collect, summarize, and classify web contents, then generate the daily activity entry.
 type: graph
 # Every day at 00:10-03:10, 07:10-11:10, 14:10-18:10, and 22:10 JST
 # (UTC+09:00), 15 runs per day.
@@ -37,6 +37,11 @@ steps:
     run: php src/classify_topics.php
     depends:
       - summarize
+
+  - id: generate_daily_activity
+    run: php src/generate_daily_activity.php --scheduled
+    depends:
+      - classify_topics
 
   - id: upload_database
     run: php src/upload_database.php
