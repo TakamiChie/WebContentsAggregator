@@ -22,20 +22,17 @@ try {
 
 function uploadRecent(bool $dryRun): void
 {
-  $settingsPath = aggregatorSettingsPath();
-  $settings = uploadReadSettings($settingsPath);
-  $localPath = dirname(__DIR__) . '/setting.json';
-  $localSettings = $settingsPath !== $localPath && is_file($localPath)
-    ? uploadReadSettings($localPath)
-    : [];
-
-  $recent = uploadRequiredObject($localSettings + $settings, 'RECENT_UPLOAD');
+  $settings = uploadReadSettings(aggregatorSettingsPath());
+  $recent = uploadRequiredObject($settings, 'RECENT_UPLOAD');
   $remoteDirectory = rtrim(uploadRequiredString($recent, 'REMOTE_DIR', 'RECENT_UPLOAD.REMOTE_DIR'), '/');
   if (!str_starts_with($remoteDirectory, '/')) {
     throw new RuntimeException('RECENT_UPLOAD.REMOTE_DIR must be an absolute SFTP directory path');
   }
-  $activity = uploadRequiredObject($localSettings + $settings, 'DAILY_ACTIVITY');
+  $activity = uploadRequiredObject($settings, 'DAILY_ACTIVITY');
   $markdown = uploadResolvePath(uploadRequiredString($activity, 'MARKDOWN_PATH', 'DAILY_ACTIVITY.MARKDOWN_PATH'));
+  if ($markdown[0] !== '/' && $markdown[0] !== '\\' && !preg_match('~^[A-Za-z]:[\\\\/]~', $markdown)) {
+    $markdown = dirname(__DIR__) . DIRECTORY_SEPARATOR . $markdown;
+  }
   $directory = realpath(dirname($markdown));
   if ($directory === false || !is_dir($directory)) {
     throw new RuntimeException('Cannot find the directory containing DAILY_ACTIVITY.MARKDOWN_PATH');

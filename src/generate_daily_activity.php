@@ -127,20 +127,9 @@ function dailyActivityDate(string $value, DateTimeZone $timezone): DateTimeImmut
 
 function dailyActivitySettings(?string $path): array
 {
-  $default = aggregatorSettingsPath();
-  $settings = json_decode(summarizeRead($path ?? $default), true, 512, JSON_THROW_ON_ERROR);
+  $settings = json_decode(summarizeRead($path ?? aggregatorSettingsPath()), true, 512, JSON_THROW_ON_ERROR);
   if (!is_array($settings)) {
     throw new RuntimeException('Settings must be an object');
-  }
-  $singular = dirname(__DIR__) . '/setting.json';
-  if ($path === null && $default !== $singular && is_file($singular)) {
-    $local = json_decode(summarizeRead($singular), true, 512, JSON_THROW_ON_ERROR);
-    if (!is_array($local)) {
-      throw new RuntimeException('setting.json must contain an object');
-    }
-    if (array_key_exists('DAILY_ACTIVITY', $local)) {
-      $settings['DAILY_ACTIVITY'] = $local['DAILY_ACTIVITY'];
-    }
   }
   return $settings;
 }

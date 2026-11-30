@@ -4,7 +4,7 @@
 
 ## 設定
 
-`setting.json` の `DAILY_ACTIVITY.MARKDOWN_PATH` に出力先を指定します。相対パスの基準は集約リポジトリのルートです。`settings.json` も存在する場合は、SQLite と LLM の既存設定をそちらから読み、`setting.json` の `DAILY_ACTIVITY` を優先します。参照する収集元を変える場合は `setting.json.sample` の各 `SOURCE_ID` を指定します。
+`settings.json` の `DAILY_ACTIVITY.MARKDOWN_PATH` に出力先を指定します。相対パスの基準は集約リポジトリのルートです。参照する収集元を変える場合は `settings.json.sample` の各 `SOURCE_ID` を参照してください。
 
 ```json
 {

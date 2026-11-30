@@ -46,7 +46,7 @@ SQL の保存または SQLite ファイルの送信に失敗すると、終了�
 
 `php src/upload_recent.php` は、`DAILY_ACTIVITY.MARKDOWN_PATH` の親フォルダにある通常ファイルをサブフォルダも含めて SFTP で送信します。相対パスを保持し、転送先に必要なフォルダを作成します。同名のファイルは上書きします。
 
-`setting.json` の既存の `DAILY_ACTIVITY` に加えて、リモート側の絶対パスを指定します。
+`settings.json` の既存の `DAILY_ACTIVITY` に加えて、リモート側の絶対パスを指定します。
 
 ```json
 {
@@ -56,6 +56,6 @@ SQL の保存または SQLite ファイルの送信に失敗すると、終了�
 }
 ```
 
-接続先ホスト、ポート、ユーザー名、認証、タイムアウトは `DATABASE_UPLOAD` から取得します。両方の設定ファイルがある場合、`RECENT_UPLOAD` と `DAILY_ACTIVITY` は `setting.json` を優先し、`DATABASE_UPLOAD` はデータベースのアップロードと同じ設定ファイルから読み込みます。
+接続先ホスト、ポート、ユーザー名、認証、タイムアウトは `DATABASE_UPLOAD` から取得します。設定例は `settings.json.sample` にあります。
 
 `php src/upload_recent.php --dry-run` で転送対象と送信先を確認できます。Dagu では `generate_daily_activity` の完了後に実行し、`upload_database` と依存関係を持たないため並行実行できます。転送に失敗した場合は終了コード 1 を返し、再実行するとフォルダ全体を再送します。

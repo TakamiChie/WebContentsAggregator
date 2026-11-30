@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 function aggregatorSettingsPath(): string
 {
-  $root = dirname(__DIR__);
-  return is_file($root . '/settings.json') ? $root . '/settings.json' : $root . '/setting.json';
+  return dirname(__DIR__) . '/settings.json';
 }
 
 final class DiscordProgress
@@ -27,39 +26,31 @@ final class DiscordProgress
 
     self::$script = basename($script);
     self::$url = null;
-    $root = dirname(__DIR__);
-    $paths = $settingsPath === null
-      ? [$root . '/setting.json', $root . '/settings.json']
-      : [$settingsPath];
-
-    foreach ($paths as $path) {
-      $json = @file_get_contents($path);
-      $settings = $json === false ? null : json_decode($json, true);
-      if (!is_array($settings) || !array_key_exists('DISCORD_WEBHOOK_URL', $settings)) {
-        continue;
-      }
-      $url = $settings['DISCORD_WEBHOOK_URL'];
-      if ($url === null || (is_string($url) && trim($url) === '')) {
-        return;
-      }
-      if (!is_string($url) || !preg_match(
-        '~\Ahttps://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api(?:/v[0-9]+)?/webhooks/[0-9]+/[A-Za-z0-9_-]+(?:\?[^#\s]*)?\z~i',
-        trim($url)
-      )) {
-        self::warn('DISCORD_WEBHOOK_URL must be a Discord HTTPS webhook URL');
-        return;
-      }
-      if (!extension_loaded('curl')) {
-        self::warn('the PHP curl extension is required');
-        return;
-      }
-      // Preserve Discord options such as thread_id and request delivery confirmation.
-      $parts = explode('?', trim($url), 2);
-      parse_str($parts[1] ?? '', $query);
-      $query['wait'] = 'true';
-      self::$url = $parts[0] . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    $json = @file_get_contents($settingsPath ?? aggregatorSettingsPath());
+    $settings = $json === false ? null : json_decode($json, true);
+    if (!is_array($settings) || !array_key_exists('DISCORD_WEBHOOK_URL', $settings)) {
       return;
     }
+    $url = $settings['DISCORD_WEBHOOK_URL'];
+    if ($url === null || (is_string($url) && trim($url) === '')) {
+      return;
+    }
+    if (!is_string($url) || !preg_match(
+      '~\Ahttps://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api(?:/v[0-9]+)?/webhooks/[0-9]+/[A-Za-z0-9_-]+(?:\?[^#\s]*)?\z~i',
+      trim($url)
+    )) {
+      self::warn('DISCORD_WEBHOOK_URL must be a Discord HTTPS webhook URL');
+      return;
+    }
+    if (!extension_loaded('curl')) {
+      self::warn('the PHP curl extension is required');
+      return;
+    }
+    // Preserve Discord options such as thread_id and request delivery confirmation.
+    $parts = explode('?', trim($url), 2);
+    parse_str($parts[1] ?? '', $query);
+    $query['wait'] = 'true';
+    self::$url = $parts[0] . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
   }
 
   public static function label(string $value): string

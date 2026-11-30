@@ -27,7 +27,7 @@ function transcriptMain(array $argv): int
   $database = null;
   foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--help' || $arg === '-h') {
-      fwrite(STDOUT, "Usage: php src/get_transcript.php [--database=/path/to/mediadata.sqlite3]\nDB: OUTPUT_PATH in setting.json (fallback: settings.json)\n");
+      fwrite(STDOUT, "Usage: php src/get_transcript.php [--database=/path/to/mediadata.sqlite3]\nDB: OUTPUT_PATH in settings.json\n");
       return 0;
     }
     if (!str_starts_with($arg, '--database=') || substr($arg, 11) === '') {
@@ -56,25 +56,13 @@ function transcriptMain(array $argv): int
 
 function transcriptDatabasePath(string $directory): string
 {
-  $file = $directory . '/setting.json';
-  $path = null;
-  foreach ([$file, $directory . '/settings.json'] as $candidate) {
-    if ($candidate === $file && !is_file($candidate)) {
-      continue;
-    }
-    $json = @file_get_contents($candidate);
-    if ($json === false) {
-      throw new RuntimeException("Cannot read configuration file: {$candidate}");
-    }
-    $settings = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-    if (is_array($settings) && array_key_exists('OUTPUT_PATH', $settings)) {
-      $path = $settings['OUTPUT_PATH'];
-      break;
-    }
-    if (!is_array($settings) || !is_file($directory . '/settings.json')) {
-      break;
-    }
+  $file = $directory . '/settings.json';
+  $json = @file_get_contents($file);
+  if ($json === false) {
+    throw new RuntimeException("Cannot read configuration file: {$file}");
   }
+  $settings = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+  $path = $settings['OUTPUT_PATH'] ?? null;
   if (!is_string($path) || trim($path) === '') {
     throw new RuntimeException('Set OUTPUT_PATH to the database path in the configuration file');
   }
