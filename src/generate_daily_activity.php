@@ -36,15 +36,15 @@ function dailyActivityMain(array $argv): int
       . "  --dry-run       Print the generated Markdown and execution result, without writing files\n"
       . "  --date          Target date in Japan time (default: today)\n"
       . "  --settings      Use an alternate JSON configuration\n"
-      . "  --scheduled     Run only when configured and at or after 22:00 JST\n");
+      . "  --scheduled     Run only when configured and from 10:00 through 23:59 JST\n");
     return 0;
   }
 
   DiscordProgress::configure(__FILE__, $settingsPath);
   $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo'));
   $date = dailyActivityDate($options['date'] ?? $now->format('Y/m/d'), $now->getTimezone());
-  if ($options['scheduled'] && $now->format('H') < 22) {
-    fwrite(STDOUT, "活動メモの生成をスキップしました。日本時間の22時前です。\n");
+  if ($options['scheduled'] && (int)$now->format('G') < 10) {
+    fwrite(STDOUT, "活動メモの生成をスキップしました。日本時間の10時前です。\n");
     return 0;
   }
 
