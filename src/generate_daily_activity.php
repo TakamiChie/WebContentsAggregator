@@ -14,30 +14,41 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
   try {
     exit(dailyActivityMain($argv));
   } catch (Throwable $error) {
-    fwrite(STDERR, $error->getMessage() . "\n");
+    $reason = $error->getMessage();
+    fwrite(STDOUT, "活動メモの実行に失敗しました。\n理由: {$reason}\n");
+    fwrite(STDERR, $reason . "\n");
+    DiscordProgress::send('❌', '活動メモの実行に失敗', "理由: {$reason}");
     exit(1);
   }
 }
 
 function dailyActivityMain(array $argv): int
 {
-  $options = dailyActivityOptions($argv);
+  try {
+    $options = dailyActivityOptions($argv);
+    $settingsPath = $options['settings'] === null ? null : summarizePath($options['settings'], 'settings');
+  } catch (InvalidArgumentException | RuntimeException $error) {
+    DiscordProgress::configure(__FILE__);
+    throw $error;
+  }
   if ($options['help']) {
     fwrite(STDOUT, "Usage: php src/generate_daily_activity.php [--dry-run] [--date YYYY/MM/DD] [--settings FILE]\n"
-      . "  --dry-run       Print only the generated Markdown, without writing files\n"
+      . "  --dry-run       Print the generated Markdown and execution result, without writing files\n"
       . "  --date          Target date in Japan time (default: today)\n"
       . "  --settings      Use an alternate JSON configuration\n"
       . "  --scheduled     Run only when configured and at or after 22:00 JST\n");
     return 0;
   }
 
+  DiscordProgress::configure(__FILE__, $settingsPath);
   $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo'));
   $date = dailyActivityDate($options['date'] ?? $now->format('Y/m/d'), $now->getTimezone());
   if ($options['scheduled'] && $now->format('H') < 22) {
+    fwrite(STDOUT, "活動メモの生成をスキップしました。日本時間の22時前です。\n");
     return 0;
   }
 
-  $settings = dailyActivitySettings($options['settings']);
+  $settings = dailyActivitySettings($settingsPath);
   $activity = $settings['DAILY_ACTIVITY'] ?? [];
   if (!is_array($activity)) {
     throw new RuntimeException('DAILY_ACTIVITY must be an object');
@@ -47,6 +58,7 @@ function dailyActivityMain(array $argv): int
   if (!$options['dry-run']) {
     $target = $activity['MARKDOWN_PATH'] ?? '';
     if ($options['scheduled'] && $target === '') {
+      fwrite(STDOUT, "活動メモの生成をスキップしました。Markdown の出力先が未設定です。\n");
       return 0;
     }
     $destination = summarizePath($target, 'DAILY_ACTIVITY.MARKDOWN_PATH');
@@ -66,12 +78,18 @@ function dailyActivityMain(array $argv): int
     return dailyActivityMarkdown($date, dailyActivityGenerate($sources, $settings), $sources);
   };
 
-  if ($destination === null) {
-    fwrite(STDOUT, $generate());
+  $entry = $destination === null ? $generate() : dailyActivitySave($destination, $date, $generate);
+  if ($entry === null) {
+    fwrite(STDOUT, '活動メモの生成をスキップしました。' . $date->format('Y/m/d') . " の項目は登録済みです。\n");
     return 0;
   }
 
-  dailyActivitySave($destination, $date, $generate);
+  if ($destination === null) {
+    fwrite(STDOUT, $entry . "\n");
+  }
+  $message = $destination === null ? '活動メモのプレビュー生成に成功' : '活動メモの生成・保存に成功';
+  fwrite(STDOUT, "{$message}しました。\n");
+  DiscordProgress::send('✅', $message, $entry);
   return 0;
 }
 
@@ -110,7 +128,7 @@ function dailyActivityDate(string $value, DateTimeZone $timezone): DateTimeImmut
 function dailyActivitySettings(?string $path): array
 {
   $default = aggregatorSettingsPath();
-  $settings = json_decode(summarizeRead($path === null ? $default : summarizePath($path, 'settings')), true, 512, JSON_THROW_ON_ERROR);
+  $settings = json_decode(summarizeRead($path ?? $default), true, 512, JSON_THROW_ON_ERROR);
   if (!is_array($settings)) {
     throw new RuntimeException('Settings must be an object');
   }
@@ -431,7 +449,7 @@ function dailyActivityPrepend(string $markdown, string $entry): string
     . ($body === '' ? '' : $newline . $body);
 }
 
-function dailyActivitySave(string $destination, DateTimeImmutable $date, callable $generate): void
+function dailyActivitySave(string $destination, DateTimeImmutable $date, callable $generate): ?string
 {
   $lockKey = PHP_OS_FAMILY === 'Windows' ? strtolower($destination) : $destination;
   $lock = fopen(sys_get_temp_dir() . '/onpu-daily-' . hash('sha256', $lockKey) . '.lock', 'c');
@@ -445,7 +463,7 @@ function dailyActivitySave(string $destination, DateTimeImmutable $date, callabl
     }
     $existing = is_file($destination) ? summarizeRead($destination) : '';
     if (dailyActivityHasDate($existing, $date)) {
-      return;
+      return null;
     }
 
     $entry = $generate();
@@ -453,7 +471,7 @@ function dailyActivitySave(string $destination, DateTimeImmutable $date, callabl
     clearstatcache(true, $destination);
     $existing = is_file($destination) ? summarizeRead($destination) : '';
     if (dailyActivityHasDate($existing, $date)) {
-      return;
+      return null;
     }
     $updated = dailyActivityPrepend($existing, $entry);
     $temporary = tempnam(dirname($destination), '.daily-');
@@ -470,6 +488,7 @@ function dailyActivitySave(string $destination, DateTimeImmutable $date, callabl
       throw new RuntimeException("Cannot replace Markdown: {$destination}");
     }
     $temporary = null;
+    return $entry;
   } finally {
     if (is_string($temporary)) {
       unlink($temporary);

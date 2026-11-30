@@ -15,6 +15,12 @@ final class DiscordProgress
 
   public static function start(string $script, string $message, ?string $settingsPath = null): void
   {
+    self::configure($script, $settingsPath);
+    self::send('▶️', $message);
+  }
+
+  public static function configure(string $script, ?string $settingsPath = null): void
+  {
     if (PHP_SAPI !== 'cli') {
       return;
     }
@@ -52,7 +58,6 @@ final class DiscordProgress
       parse_str($parts[1] ?? '', $query);
       $query['wait'] = 'true';
       self::$url = $parts[0] . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
-      self::send('▶️', $message);
       return;
     }
   }
