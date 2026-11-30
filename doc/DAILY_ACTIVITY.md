@@ -1,6 +1,6 @@
 # 毎日の活動内容
 
-`src/generate_daily_activity.php` は収集済みの SQLite を読み取り専用で開き、既存の `LLM_MODEL` と `LLM_API_URL` を使って、活動を三つの箇条書きにまとめます。本文は各項目30文字以内です。
+`src/generate_daily_activity.php` は収集済みの SQLite を読み取り専用で開き、既存の `LLM_MODEL` と `LLM_API_URL` を使って、活動を三つの箇条書きにまとめます。各項目の本文は30文字を目安に生成し、長い応答も全文を表示します。
 
 ## 設定
 
@@ -25,7 +25,9 @@ php src/generate_daily_activity.php --date 2026/11/29
 
 `--dry-run` は生成結果だけを標準出力に表示します。日付を省略すると日本時間の当日です。`--settings FILE` では別の設定一式を指定できます。
 
-出力の日付は見出しに表示します。本文に入り込んだ記事の日付やURLなどを取り除き、長い応答は30文字以内に短くしてから出力します。
+Markdown は `templates/daily_activity.md` のひな形から生成します。活動日の日付は見出しに表示し、各項目に参照記事が1件だけあり、記事のURLが有効な場合は、文末に 🔗 リンクを付けます。本文に混ざった記事の公開日やURLは取り除きます。
+
+本文は常体（だ・である体）で生成します。文体や書き方は `prompt/daily-activity-system.txt`、応答の検証に失敗したときの追加指示は `prompt/daily-activity-retry.txt` で指定します。
 
 LLM が空の応答を返した場合や通信・応答の検証でエラーが発生した場合は、1〜5秒の間隔で最大5回再試行します。すべて失敗した場合、最後のエラーを標準エラー出力に表示して終了し、Markdown は更新しません。
 
