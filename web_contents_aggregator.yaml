@@ -48,6 +48,11 @@ steps:
     depends:
       - classify_topics
 
+  - id: upload_recent
+    run: php src/upload_recent.php
+    depends:
+      - generate_daily_activity
+
   - id: upload_notion
     run: php src/upload_notion.php
     depends:

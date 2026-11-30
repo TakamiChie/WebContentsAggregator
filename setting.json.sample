@@ -10,6 +10,9 @@
     "SSH_PUBLIC_KEY": "",
     "TIMEOUT": 300
   },
+  "RECENT_UPLOAD": {
+    "REMOTE_DIR": "/path/to/user/pages/recent"
+  },
   "NOTION_UPLOAD": {
     "DATA_SOURCE_ID": "9f2e6df6-a37c-44c9-a195-d3ab9c955d97",
     "TOKEN_ENV": "NOTION_TOKEN",
