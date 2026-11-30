@@ -1,46 +1,30 @@
-# データベースのリモートアップロード
+# サイトの SQLite レコード同期
 
-`upload_database.php` は `OUTPUT_PATH` の SQLite データベースから整合性のあるスナップショットを作成します。同じスナップショットから `ARTICLE` テーブルの全行を SQL の `INSERT` 文に変換し、`SQL_EXPORT_DIR` に `ARTICLE.sql` として保存してから、SQLite ファイルをリモートへアップロードします。HTTPS（PUT）、SFTP、SCP、FTP、FTPS など、実行環境の PHP/cURL が対応する URL を利用できます。
+`php src/upload_database.php` はローカルの SQLite から一貫したスナップショットを作り、`ARTICLE.sql` を従来どおり `SQL_EXPORT_DIR` に保存します。その後、SSH 経由でサイトのデータベースと照合し、追加・更新が必要な `SOURCE` と `ARTICLE` のレコードを送ります。サイト上の既存 SQLite にトランザクションで適用します。
 
-`settings.json` に SQL の保存先フォルダとアップロード先を設定してください。保存先フォルダがなければ作成し、既存の `ARTICLE.sql` はエクスポート完了時に置き換えます。パスワードは JSON に直接保存せず、環境変数名を指定します。
+- 配信元は `SOURCE.id`、記事は `ARTICLE.content_id` で照合します。配信元 ID は両環境で共通にしてください。
+- 一致したレコードと同期済みレコードの内容ハッシュを、サイトの `WEB_CONTENT_SYNC_BASELINE` テーブルに記録します。その後サイトで編集・削除されたレコードは、以降の同期でもサイト側を優先します。適用直前にも照合するため、同期中にサイトで加えられた変更を保護できます。
+- 初回から内容が異なる既存レコードはサイト側を採用します。初回の照合時にサイトに存在しないレコードは追加対象になります。ローカル側の削除はサイトへ伝播しません。
+
+実行元には OpenSSH と PHP の `pdo_sqlite`、サイト側には PHP 8.0 以降の CLI と `pdo_sqlite` が必要です。SSH ユーザーが既存のデータベースとその親ディレクトリへ書き込めることを確認してください。実行ユーザーの `known_hosts` には、確認済みのサーバー公開鍵を事前に登録してください。SSH 鍵または SSH エージェントで認証します。
+
+`settings.json` の既存の `DATABASE_UPLOAD` 設定を使用します。サイト側で PHP の実行ファイルを指定する必要があれば `REMOTE_PHP` を設定します。
 
 ```json
 {
-  "OUTPUT_PATH": "~/Documents/onpu-tamago.net.2026/user/data/mediadata.sqlite3",
+  "OUTPUT_PATH": "~/Documents/onpu-tamago.net.2026/contents/user/data/mediadata.sqlite3",
   "SQL_EXPORT_DIR": "~/Documents/onpu-tamago.net.2026/contents/sql",
   "DATABASE_UPLOAD": {
     "URL": "sftp://example.com/var/www/data/mediadata.sqlite3",
     "USERNAME": "deploy",
-    "PASSWORD_ENV": "WEBCONTENTS_UPLOAD_PASSWORD",
-    "PRIVATE_KEY": "",
-    "SSH_PUBLIC_KEY": "",
-    "TIMEOUT": 300
-  }
-}
-```
-
-SSH 鍵を使う場合は、パスワード設定の代わりに次の項目を指定できます。`~` で始まるパスも利用できます。
-
-```json
-{
-  "DATABASE_UPLOAD": {
-    "URL": "sftp://example.com/var/www/data/mediadata.sqlite3",
-    "USERNAME": "deploy",
-    "PASSWORD_ENV": "",
     "PRIVATE_KEY": "~/.ssh/id_ed25519",
-    "SSH_PUBLIC_KEY": "~/.ssh/id_ed25519.pub",
+    "REMOTE_PHP": "php",
     "TIMEOUT": 300
   }
 }
 ```
 
-単独で確認する場合は次を実行します。
-
-```sh
-php src/upload_database.php
-```
-
-SQL の保存または SQLite ファイルの送信に失敗すると、終了コード 1 になり、Dagu のワークフローも失敗として記録されます。
+Dagu の `upload_database` ステップも同じコマンドを実行します。SQL の保存や同期に失敗すると、終了コード 1 を返します。実行結果には追加・更新・サイト優先・保留の件数を出力します。同期完了時に、サイトでコミットされた `SOURCE` と `ARTICLE` の SQL をパラメーターの値とともに実行順で標準出力へ書き出し、Discord の完了通知に `sqlite-sync.sql` として添付します。変更がなければ両方にその旨を表示します。添付が 8 MiB を超える場合は分割し、ファイル名の番号順につなぐと元の SQL になります。
 
 ## サイトの `recent` フォルダのアップロード
 
@@ -56,6 +40,6 @@ SQL の保存または SQLite ファイルの送信に失敗すると、終了�
 }
 ```
 
-接続先ホスト、ポート、ユーザー名、認証、タイムアウトは `DATABASE_UPLOAD` から取得します。設定例は `settings.json.sample` にあります。
+接続先ホスト、ポート、ユーザー名、認証、タイムアウトは `DATABASE_UPLOAD` から取得します。`PASSWORD_ENV` と `SSH_PUBLIC_KEY` はこの SFTP 転送で利用できます。設定例は `settings.json.sample` にあります。
 
 `php src/upload_recent.php --dry-run` で転送対象と送信先を確認できます。Dagu では `generate_daily_activity` の完了後に実行し、`upload_database` と依存関係を持たないため並行実行できます。転送に失敗した場合は終了コード 1 を返し、再実行するとフォルダ全体を再送します。

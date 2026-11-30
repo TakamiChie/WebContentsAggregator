@@ -89,11 +89,7 @@ final class DiscordProgress
       foreach ($matches[0] as $index => $chunk) {
         $content = $heading . ($index === 0 ? '' : '（続き）');
         $content .= $chunk === '' ? '' : "\n" . $chunk;
-        self::deliver(json_encode([
-          'content' => $content,
-          'allowed_mentions' => ['parse' => []],
-          'flags' => 4, // SUPPRESS_EMBEDS
-        ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
+        self::deliver(self::encodeMessage($content));
       }
     } catch (Throwable $error) {
       self::$url = null;
@@ -101,17 +97,59 @@ final class DiscordProgress
     }
   }
 
-  private static function deliver(string $payload): void
+  public static function sendAttachment(string $icon, string $message, string $detail, string $filename, $stream): void
+  {
+    if (self::$url === null) {
+      return;
+    }
+
+    try {
+      $limit = 8 * 1024 * 1024;
+      $size = fstat($stream)['size'];
+      $parts = intdiv($size + $limit - 1, $limit);
+      rewind($stream);
+      for ($part = 1; $part <= $parts; $part++) {
+        $length = min($limit, $size - ($part - 1) * $limit);
+        $bytes = stream_get_contents($stream, $length);
+        if ($bytes === false || strlen($bytes) !== $length) {
+          throw new RuntimeException('cannot read attachment');
+        }
+        $name = $parts === 1 ? $filename : sprintf('%s.part-%04d', $filename, $part);
+        $heading = "{$icon} **{$message}** · " . self::$script;
+        if ($parts > 1) {
+          $heading .= "（添付 {$part}/{$parts}）";
+        }
+        self::deliver([
+          'payload_json' => self::encodeMessage("{$heading}\n{$detail}"),
+          'files[0]' => new CURLStringFile($bytes, $name, $parts === 1 ? 'text/plain' : 'application/octet-stream'),
+        ]);
+      }
+    } catch (Throwable $error) {
+      self::$url = null;
+      self::warn($error instanceof RuntimeException ? $error->getMessage() : 'attachment delivery failed');
+    }
+  }
+
+  private static function encodeMessage(string $content): string
+  {
+    return json_encode([
+      'content' => $content,
+      'allowed_mentions' => ['parse' => []],
+      'flags' => 4, // SUPPRESS_EMBEDS
+    ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+  }
+
+  private static function deliver(string|array $payload): void
   {
     $curl = curl_init(self::$url);
     curl_setopt_array($curl, [
       CURLOPT_POST => true,
       CURLOPT_POSTFIELDS => $payload,
-      CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+      CURLOPT_HTTPHEADER => is_string($payload) ? ['Content-Type: application/json'] : [],
       CURLOPT_RETURNTRANSFER => true,
       CURLOPT_FOLLOWLOCATION => false,
       CURLOPT_CONNECTTIMEOUT => 2,
-      CURLOPT_TIMEOUT => 5,
+      CURLOPT_TIMEOUT => is_string($payload) ? 5 : 30,
     ]);
     for ($attempt = 0; $attempt < 3; $attempt++) {
       $body = curl_exec($curl);

@@ -8,6 +8,7 @@
     "PASSWORD_ENV": "",
     "PRIVATE_KEY": "",
     "SSH_PUBLIC_KEY": "",
+    "REMOTE_PHP": "php",
     "TIMEOUT": 300
   },
   "RECENT_UPLOAD": {
