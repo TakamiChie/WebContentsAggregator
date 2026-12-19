@@ -49,9 +49,10 @@ function notionRichTextPlain(array $richText): string
   return $text;
 }
 
-function notionApiRequest(string $method, string $path, ?array $body, string $token, array $configuration): array
+function notionApiRequest(string $method, string $path, ?array $body, string $token, array $configuration, bool $retryServerErrors = true): array
 {
   $url = $configuration['api_base_url'] . $path;
+  $multipart = ($body['file'] ?? null) instanceof CURLStringFile;
   for ($attempt = 1; $attempt <= 4; $attempt++) {
     $curl = curl_init($url);
     if ($curl === false) {
@@ -61,8 +62,10 @@ function notionApiRequest(string $method, string $path, ?array $body, string $to
       'Authorization: Bearer ' . $token,
       'Notion-Version: ' . $configuration['api_version'],
       'Accept: application/json',
-      'Content-Type: application/json',
     ];
+    if (!$multipart) {
+      $headers[] = 'Content-Type: application/json';
+    }
     $responseHeaders = [];
     $options = [
       CURLOPT_CUSTOMREQUEST => $method,
@@ -81,7 +84,8 @@ function notionApiRequest(string $method, string $path, ?array $body, string $to
       },
     ];
     if ($body !== null) {
-      $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+      $options[CURLOPT_POSTFIELDS] = $multipart
+        ? $body : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
     curl_setopt_array($curl, $options);
     try {
@@ -97,7 +101,7 @@ function notionApiRequest(string $method, string $path, ?array $body, string $to
     if ($status >= 200 && $status < 300 && is_array($decoded)) {
       return $decoded;
     }
-    if (($status === 429 || $status >= 500) && $attempt < 4) {
+    if (($status === 429 || ($retryServerErrors && $status >= 500)) && $attempt < 4) {
       $retryAfter = isset($responseHeaders['retry-after']) && ctype_digit($responseHeaders['retry-after'])
         ? max(1, (int)$responseHeaders['retry-after']) : $attempt;
       sleep(min($retryAfter, 10));

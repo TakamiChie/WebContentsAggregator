@@ -103,6 +103,21 @@ assertSameValue('文字起こし', $inserted[0]['paragraph']['rich_text'][0]['te
 $insertCall = array_values(array_filter($calls, static fn(array $call): bool => $call[0] === 'PATCH' && $call[1] === '/v1/blocks/page-id/children'))[0];
 assertSameValue('outline-heading', $insertCall[2]['position']['after_block']['id'], 'Transcript should be inserted immediately after 文字起こし');
 
+$fallbackCalls = [];
+$fallbackArticle = array_replace($article, ['fulltext' => '']);
+$result = notionUploadArticle($fallbackArticle, ['data_source_id' => 'data-source-id'], 'unused',
+  static function (string $method, string $path, ?array $body) use (&$fallbackCalls): array {
+    $fallbackCalls[] = [$method, $path, $body];
+    return match ($body['filter']['property'] ?? null) {
+      'URL' => ['results' => []],
+      'コンテンツID' => ['results' => [['id' => 'merged-page']]],
+      default => ['id' => 'merged-page'],
+    };
+  });
+assertSameValue('merged-page', $result['id'], 'An unchanged content ID should find the merged page even with a different URL');
+assertSameValue(false, $result['created'], 'A content-ID match should prevent a new page');
+assertSameValue(['POST', 'POST', 'PATCH'], array_column($fallbackCalls, 0), 'Fallback should update the matched page');
+
 $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'upload-notion-test-' . bin2hex(random_bytes(6));
 if (!mkdir($directory)) {
   throw new RuntimeException("Cannot create test directory: {$directory}");

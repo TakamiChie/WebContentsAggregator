@@ -9,12 +9,11 @@ require_once __DIR__ . '/discord_progress.php';
 const NOTION_UPLOAD_HASH_VERSION = 3;
 const NOTION_UPLOAD_SOURCES = ['takamichie', 'takamichie_gameonly'];
 
-if (PHP_SAPI !== 'cli') {
-  http_response_code(403);
-  exit('CLI only');
-}
-
 if (!defined('UPLOAD_NOTION_NO_MAIN')) {
+  if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+  }
   try {
     exit(notionMain($argv));
   } catch (Throwable $error) {
@@ -325,6 +324,16 @@ function notionUploadArticle(array $article, array $configuration, string $token
   }
   if (count($results) > 1) {
     throw new RuntimeException('Multiple Notion pages have the same URL: ' . $article['url']);
+  }
+  if ($results === []) {
+    $query = $request('POST', '/v1/data_sources/' . rawurlencode($configuration['data_source_id']) . '/query', [
+      'filter' => ['property' => 'コンテンツID', 'rich_text' => ['equals' => $article['content_id']]],
+      'page_size' => 2,
+    ]);
+    $results = $query['results'] ?? null;
+    if (!is_array($results) || count($results) > 1) {
+      throw new RuntimeException('Could not identify a unique Notion page for content ID: ' . $article['content_id']);
+    }
   }
 
   $created = false;
