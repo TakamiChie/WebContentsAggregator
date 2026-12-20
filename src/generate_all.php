@@ -27,13 +27,17 @@ function main(array $argv): void
   $databaseOption = '--database=' . $databaseFile;
   if ($options['blog-id'] !== null) {
     $blog = selectBlog(readEntryGroup($entries['CONTENTS'], 'blogs'), $options['blog-id']);
-    collectBlogMetadata($blog, $databaseFile, $options['blog-page']);
+    if (!collectBlogMetadata($blog, $databaseFile, $options['blog-page'])) {
+      fwrite(STDOUT, "Skipped blog {$options['blog-id']}; see the warning in the execution log\n");
+      return;
+    }
     fwrite(STDOUT, "Processed blog {$options['blog-id']} in SQLite: {$databaseFile}\n");
     DiscordProgress::send('✅', '指定ブログの処理完了', DiscordProgress::label($options['blog-id']));
     return;
   }
   $processed = 0;
-  $skipped = 0;
+  $skippedNotion = 0;
+  $skippedYoutube = 0;
   foreach (readEntryGroup($entries['CONTENTS'], 'podcasts') as $entry) {
     runPhpScript(__DIR__ . '/tools/podcast_load.php', [
       readSourceId($entry, 'podcasts'),
@@ -45,8 +49,11 @@ function main(array $argv): void
   }
 
   foreach (readEntryGroup($entries['CONTENTS'], 'blogs') as $entry) {
-    collectBlogMetadata($entry, $databaseFile);
-    $processed++;
+    if (collectBlogMetadata($entry, $databaseFile)) {
+      $processed++;
+    } else {
+      $skippedNotion++;
+    }
   }
 
   foreach (readEntryGroup($entries['CONTENTS'], 'youtube') as $entry) {
@@ -58,33 +65,46 @@ function main(array $argv): void
     if ($completed) {
       $processed++;
     } else {
-      $skipped++;
+      $skippedYoutube++;
     }
   }
 
-  DiscordProgress::send('✅', '配信元の処理完了', "処理 {$processed} 件・取得できなかった YouTube フィード {$skipped} 件");
+  DiscordProgress::send(
+    $skippedNotion === 0 ? '✅' : '⚠️',
+    '配信元の処理完了',
+    "処理 {$processed} 件・Notion の取得保留 {$skippedNotion} 件・取得できなかった YouTube フィード {$skippedYoutube} 件"
+  );
   fwrite(
     STDOUT,
     sprintf(
-      "Processed %d web sources in SQLite; skipped %d unavailable YouTube feeds: %s\n",
+      "Processed %d web sources in SQLite; skipped %d Notion blogs and %d unavailable YouTube feeds: %s\n",
       $processed,
-      $skipped,
+      $skippedNotion,
+      $skippedYoutube,
       $databaseFile
     )
   );
 }
 
-function collectBlogMetadata(array $blog, string $databaseFile, ?string $page = null): void
+function collectBlogMetadata(array $blog, string $databaseFile, ?string $page = null): bool
 {
   if (($blog['engine'] ?? null) === 'notion') {
     if ($page !== null) {
       throw new RuntimeException('--blog-page is supported only for hatenablog feeds');
     }
-    collectNotionBlog($blog, $databaseFile);
-    return;
+    $sourceId = readSourceId($blog, 'blogs');
+    try {
+      collectNotionBlog($blog, $databaseFile);
+      return true;
+    } catch (Throwable $error) {
+      $message = "Notion blog {$sourceId}: " . get_class($error) . ': ' . $error->getMessage();
+      fwrite(STDERR, "Warning: Skipped {$message}\n");
+      DiscordProgress::send('⚠️', 'Notion の記事取得を保留', DiscordProgress::label($message));
+      return false;
+    }
   }
 
-  runPhpScript(__DIR__ . '/tools/blog_load.php', [
+  return runPhpScript(__DIR__ . '/tools/blog_load.php', [
     readSourceId($blog, 'blogs'),
     blogFeedUrl($blog, $page),
     '--database=' . $databaseFile,
